@@ -1,0 +1,49 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned app and package .ipa
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild build \
+            -project HotstarWrapper.xcodeproj \
+            -scheme HotstarWrapper \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_IDENTITY="" \
+            -derivedDataPath "$RUNNER_TEMP/DD"
+          APP="$RUNNER_TEMP/DD/Build/Products/Release-iphoneos/HotstarWrapper.app"
+          test -d "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry HotstarWrapper.ipa Payload
+          ls -lh HotstarWrapper.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HotstarWrapper-ipa
+          path: HotstarWrapper.ipa
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: HotstarWrapper.ipa
+          generate_release_notes: true
