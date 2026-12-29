@@ -78,7 +78,8 @@ struct WebView: UIViewRepresentable {
             let config = WKWebViewConfiguration()
             config.allowsInlineMediaPlayback = true
             config.mediaTypesRequiringUserActionForPlayback = [] // allow autoplay trailers
-            config.dataStore = .default() // persistent cookies/login, like a real app
+            config.websiteDataStore = .default() // persistent cookies/login, like a real app
+            config.allowsPictureInPictureMediaPlayback = true
             config.userContentController.addUserScript(fixViewport)
             // Cosmetic hiding (uBlock's other half): one <style> with all
             // generic ad selectors from cosmetic.json, applied before page JS.
@@ -91,13 +92,12 @@ struct WebView: UIViewRepresentable {
                     WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
             }
 
-            let create = { (ruleList: WKContentRuleList?) in
+            func create(_ ruleList: WKContentRuleList?) {
                 DispatchQueue.main.async {
                     if let ruleList { config.userContentController.add(ruleList) }
                     let webView = WKWebView(frame: container.bounds, configuration: config)
                     webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                     webView.customUserAgent = self.desktopUserAgent
-                    webView.allowsPictureInPictureMediaPlayback = true
                     webView.allowsBackForwardNavigationGestures = true
                     webView.navigationDelegate = self
                     webView.uiDelegate = self
@@ -111,10 +111,10 @@ struct WebView: UIViewRepresentable {
             // can't run in a web view). In-stream video ads served from the
             // video CDN are not blocked.
             if let path = Bundle.main.path(forResource: "blocker", ofType: "json"),
-               let json = try? String(contentsOfFile: path, encoding: .utf8) {
-                let store = WKContentRuleListStore.default()
+               let json = try? String(contentsOfFile: path, encoding: .utf8),
+               let store = WKContentRuleListStore.default() {
                 // Cached after first compile; re-use it instead of recompiling 10k rules every launch.
-                store.lookupContentRuleList(forIdentifier: "blocker") { cached, _ in
+                store.lookUpContentRuleList(forIdentifier: "blocker") { cached, _ in
                     if let cached { create(cached); return }
                     store.compileContentRuleList(
                         forIdentifier: "blocker", encodedContentRuleList: json
